@@ -140,16 +140,12 @@ export default function App() {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center shrink-0">
             <img
               src={caipsdLogo}
-              alt="CAIPSD"
-              className="h-9 sm:h-10 w-auto object-contain select-none"
+              alt="CAIPSD — Centre of AI & Professional Skills Development"
+              className="h-10 sm:h-11 w-auto object-contain select-none"
             />
-            <span className="hidden sm:inline-block h-6 w-px bg-slate-200" />
-            <span className="hidden sm:inline-block text-sm font-bold text-slate-800 tracking-tight">
-              InternSync <span className="text-indigo-600">AI</span>
-            </span>
           </div>
 
           {/* Logged-in Role Badge + Actions */}
