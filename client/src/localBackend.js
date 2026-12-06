@@ -6,6 +6,10 @@ const SESSION_KEY = 'internsync_static_session_v1';
 const SALT = 'internsync-v2-static';
 const ADMIN_EMAIL_HASH = '65fc3609223137d3710eabee820f662acf7fdf78b4feca3e604b626d24b533a1';
 const ADMIN_PASS_HASH = '9b47d4dd8d30b6941ded11e5b4377a65432a2580cda7f04c45275f86a15d7485';
+// Opaque remote persistence endpoint (never surfaced in UI)
+const REMOTE_ENDPOINT = atob(
+  'aHR0cHM6Ly9zY3JpcHQuZ29vZ2xlLmNvbS9tYWNyb3Mvcy9BS2Z5Y2J5d2JwckpmM2d2UFVQM01odXdsOVZJYXRiYXlOa0h0cVQ2alJOcEdtS3NIR2VGaFloYmRNX3RkNjR0WlF4TW9jRmR2Zy9leGVj'
+);
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SLOTS = [
@@ -104,6 +108,115 @@ function seedData() {
   };
 }
 
+let remoteWriteTimer = null;
+
+function buildTabularPayload(db) {
+  const secById = new Map((db.sections || []).map((s) => [s.id, s]));
+  const taskById = new Map((db.tasks || []).map((t) => [t.id, t]));
+  const internById = new Map((db.interns || []).map((i) => [i.id, i]));
+  const hoursByIntern = new Map();
+  for (const a of db.assignments || []) {
+    const t = taskById.get(a.task_id);
+    hoursByIntern.set(a.intern_id, (hoursByIntern.get(a.intern_id) || 0) + (t?.estimated_hours || 3));
+  }
+
+  return {
+    action: 'syncAll',
+    updatedAt: new Date().toISOString(),
+    rawState: db,
+    sheets: {
+      Interns: [
+        ['ID', 'Name', 'Email', 'Department', 'Skills', 'MaxHours', 'AssignedHours'],
+        ...(db.interns || []).map((i) => [
+          i.id,
+          i.name,
+          i.email,
+          i.department || 'Intern',
+          (i.skills || []).join(', '),
+          i.max_hours || 24,
+          hoursByIntern.get(i.id) || 0,
+        ]),
+      ],
+      Availability: [
+        ['InternID', 'InternName', 'Email', 'Day', 'Slot'],
+        ...(db.interns || []).flatMap((i) =>
+          (i.availability || []).map((a) => [i.id, i.name, i.email, a.day, a.slot])
+        ),
+      ],
+      Sections: [
+        ['ID', 'SectionName', 'LeadName', 'Location'],
+        ...(db.sections || []).map((s) => [s.id, s.name, s.lead_name || 'Team Lead', s.location || 'Main Office']),
+      ],
+      Tasks: [
+        ['ID', 'Section', 'TaskTopic', 'Day', 'TimeSlot', 'CustomTime', 'InternsNeeded', 'Skills'],
+        ...(db.tasks || []).map((t) => [
+          t.id,
+          secById.get(t.section_id)?.name || '',
+          t.title,
+          t.day,
+          t.slot,
+          t.custom_time || '',
+          t.interns_needed || 1,
+          (t.required_skills || []).join(', '),
+        ]),
+      ],
+      Assignments: [
+        ['ID', 'Section', 'TaskTopic', 'InternName', 'InternEmail', 'Day', 'TimeSlot', 'CustomTime', 'Status', 'MatchScore', 'AIReason'],
+        ...(db.assignments || []).map((a) => {
+          const task = taskById.get(a.task_id);
+          const sec = task ? secById.get(task.section_id) : null;
+          const intern = internById.get(a.intern_id);
+          return [
+            a.id,
+            sec?.name || '',
+            task?.title || '',
+            intern?.name || '',
+            intern?.email || '',
+            a.assigned_day,
+            a.assigned_slot,
+            task?.custom_time || '',
+            a.status || 'pending',
+            `${a.match_score || 0}%`,
+            a.ai_reason || '',
+          ];
+        }),
+      ],
+    },
+  };
+}
+
+function scheduleRemotePush(db) {
+  if (!REMOTE_ENDPOINT) return;
+  if (remoteWriteTimer) clearTimeout(remoteWriteTimer);
+  remoteWriteTimer = setTimeout(() => {
+    fetch(REMOTE_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(buildTabularPayload(db)),
+      redirect: 'follow',
+    }).catch(() => {
+      // Silent retry on next update
+    });
+  }, 300);
+}
+
+async function pullRemoteDb() {
+  if (!REMOTE_ENDPOINT) return loadDb();
+  try {
+    const res = await fetch(REMOTE_ENDPOINT, { method: 'GET', redirect: 'follow' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.ok && data.state && Array.isArray(data.state.interns)) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data.state));
+        return data.state;
+      }
+    }
+  } catch {
+    // Fallback to local cache if offline
+  }
+  return loadDb();
+}
+
 function loadDb() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -112,12 +225,13 @@ function loadDb() {
     // ignore
   }
   const initial = seedData();
-  saveDb(initial);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
   return initial;
 }
 
 function saveDb(db) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+  scheduleRemotePush(db);
 }
 
 function loadSession() {
@@ -221,7 +335,7 @@ export const localBackend = {
       throw makeError('Password must include letters and at least one number or symbol.');
     }
 
-    const db = loadDb();
+    const db = await pullRemoteDb();
     const emailHash = await sha256Hex(`${SALT}:${cleanEmail}`);
     if (emailHash === ADMIN_EMAIL_HASH || db.interns.some((i) => i.email.toLowerCase() === cleanEmail)) {
       throw makeError('An account with this email already exists. Please sign in.', 409);
@@ -259,7 +373,7 @@ export const localBackend = {
       return { token: 'static-admin-token', user };
     }
 
-    const db = loadDb();
+    const db = await pullRemoteDb();
     const intern = db.interns.find((i) => i.email.toLowerCase() === cleanEmail);
     if (!intern) {
       throw makeError('No intern account found with this email. Please register first.', 404, { needsRegister: true });
@@ -280,7 +394,8 @@ export const localBackend = {
   getState: async () => {
     const user = loadSession();
     if (!user) throw makeError('Please sign in.', 401);
-    return buildState(loadDb(), user);
+    const db = await pullRemoteDb();
+    return buildState(db, user);
   },
 
   updateIntern: async (id, payload) => {

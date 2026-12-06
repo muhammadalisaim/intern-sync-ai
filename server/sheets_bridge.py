@@ -224,12 +224,13 @@ def _push_via_service_account(creds: Dict[str, Any], payload: Dict[str, Any]) ->
         ).raise_for_status()
 
 
-def _push_via_apps_script(script_url: str, payload: Dict[str, Any]) -> None:
+def _push_via_apps_script(script_url: str, payload: Dict[str, Any], raw_state: Dict[str, Any]) -> None:
     resp = httpx.post(
         script_url,
         json={
             "action": "syncAll",
             "secret": os.environ.get("GOOGLE_APPS_SCRIPT_SECRET", ""),
+            "rawState": raw_state,
             **payload,
         },
         follow_redirects=True,
@@ -250,9 +251,10 @@ def schedule_sheet_sync(get_state_fn: Callable[[], Dict[str, Any]]) -> None:
             creds = _get_service_account_creds()
             if not script_url and not creds:
                 return
-            payload = _build_sheet_payload(get_state_fn())
+            raw_state = get_state_fn()
+            payload = _build_sheet_payload(raw_state)
             if script_url:
-                _push_via_apps_script(script_url, payload)
+                _push_via_apps_script(script_url, payload, raw_state)
             elif creds:
                 _push_via_service_account(creds, payload)
         except Exception as exc:
