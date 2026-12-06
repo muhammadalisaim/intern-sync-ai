@@ -1,11 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Briefcase,
+  Calendar,
   CheckCircle2,
+  Clock,
+  Layers,
   Plus,
   RefreshCw,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -28,7 +33,6 @@ function formatTime12h(hhmm) {
 export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
   const { interns, sections, tasks, assignments, stats } = state;
 
-  // Ultra-simple inline task form: Section -> Topic -> Day -> Time
   const [sectionChoice, setSectionChoice] = useState(() =>
     sections[0]?.id ? String(sections[0].id) : '__new__'
   );
@@ -41,11 +45,9 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
   const [internsNeeded, setInternsNeeded] = useState(1);
   const [addingTask, setAddingTask] = useState(false);
 
-  // AI run state
   const [runningAI, setRunningAI] = useState(false);
   const [unfilledAlerts, setUnfilledAlerts] = useState([]);
 
-  const internById = useMemo(() => new Map(interns.map((i) => [i.id, i])), [interns]);
   const sectionById = useMemo(() => new Map(sections.map((s) => [s.id, s])), [sections]);
 
   const assignmentsByTask = useMemo(() => {
@@ -57,7 +59,6 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
     return map;
   }, [assignments]);
 
-  // Availability lookup: `${day}::${slot}` -> [{ intern, isBooked }]
   const availGrid = useMemo(() => {
     const map = new Map();
     for (const day of meta.days) {
@@ -113,7 +114,7 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
       });
       onStateChange(res.state);
       setTaskTopic('');
-      notify('Task added! Click "Auto-Assign with AI" below.');
+      notify('Task added. Click "Auto-Assign with AI" below to allocate.');
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -131,7 +132,7 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
   };
 
   const handleDeleteSection = async (sec) => {
-    if (!window.confirm(`Delete section "${sec.name}" and its tasks?`)) return;
+    if (!window.confirm(`Delete section "${sec.name}" and all its tasks?`)) return;
     try {
       const res = await api.deleteSection(sec.id);
       onStateChange(res.state);
@@ -153,7 +154,7 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
       });
       onStateChange(res.state);
       setUnfilledAlerts(res.unfilled || []);
-      notify(`AI assigned ${res.metrics.newlyAssigned} task slot(s) automatically!`);
+      notify(`AI assigned ${res.metrics.newlyAssigned} task slot(s) automatically.`);
     } catch (err) {
       notify(err.message, 'error');
     } finally {
@@ -166,7 +167,7 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
       const res = await api.clearUnlockedAssignments();
       onStateChange(res.state);
       setUnfilledAlerts([]);
-      notify('Cleared assignments.');
+      notify('Cleared all assignments.');
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -190,7 +191,7 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
         intern_id: Number(newInternId),
         assigned_day: assignment.assigned_day,
         assigned_slot: assignment.assigned_slot,
-        ai_reason: 'Updated by Lead',
+        ai_reason: 'Updated by Admin / Lead',
       });
       onStateChange(res.state);
       notify('Updated intern assignment.');
@@ -200,43 +201,170 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* STEP 1: VIEW INTERN AVAILABILITY */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              1. Available Interns ({interns.length})
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Green = free • Purple = assigned a task
-            </p>
+    <div className="space-y-6">
+      {/* Executive KPI Overview Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Interns
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#0284c7] flex items-center justify-center">
+              <Users className="w-4 h-4" />
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {interns.map((i) => (
-              <span
-                key={i.id}
-                title={i.skills.join(', ')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700"
-              >
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: i.avatar_color }}
-                />
-                <span className="font-medium">{i.name.split(' ')[0]}</span>
-                {i.skills[0] && <span className="text-slate-400">• {i.skills[0]}</span>}
-              </span>
-            ))}
+          <div className="mt-3">
+            <div className="text-2xl font-bold text-[#0a1f3d]">{stats.totalInterns}</div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              {stats.totalAvailableSlotHours} weekly open hours
+            </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[620px] table-fixed border-separate border-spacing-1.5">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Sections &amp; Tasks
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-[#0b274d] flex items-center justify-center">
+              <Layers className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3">
+            <div className="text-2xl font-bold text-[#0a1f3d]">
+              {stats.totalTasks}{' '}
+              <span className="text-sm font-medium text-slate-400">
+                in {stats.totalSections} sections
+              </span>
+            </div>
+            <div className="text-xs text-slate-500 mt-0.5">
+              {stats.totalSlotsNeeded} intern slot(s) required
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Coverage
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3">
+            <div className="flex items-baseline justify-between">
+              <div className="text-2xl font-bold text-[#0a1f3d]">{stats.coveragePercent}%</div>
+              <span className="text-xs text-slate-500">
+                {stats.totalAssignedSlots}/{stats.totalSlotsNeeded}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-2">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#0b274d] to-[#0284c7] transition-all"
+                style={{ width: `${stats.coveragePercent}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Open Needs
+            </span>
+            <div
+              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                stats.unfilledSlots > 0
+                  ? 'bg-amber-50 text-amber-600'
+                  : 'bg-emerald-50 text-emerald-600'
+              }`}
+            >
+              <Briefcase className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-end justify-between gap-2">
+            <div>
+              <div className="text-2xl font-bold text-[#0a1f3d]">{stats.unfilledSlots}</div>
+              <div className="text-xs text-slate-500 mt-0.5">
+                {stats.unfilledSlots > 0 ? 'Ready for AI allocation' : 'All tasks covered'}
+              </div>
+            </div>
+            {stats.unfilledSlots > 0 && (
+              <button
+                type="button"
+                onClick={handleRunAI}
+                disabled={runningAI}
+                className="px-2.5 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-semibold transition cursor-pointer shrink-0"
+              >
+                Assign Now
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* STEP 01: TEAM AVAILABILITY MATRIX */}
+      <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-[#0b274d] text-white text-[11px] font-bold tracking-wider uppercase shrink-0 mt-0.5">
+              Step 01
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-[#0a1f3d] flex items-center gap-2">
+                Team Availability Matrix
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Real-time weekly availability submitted by registered interns.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 text-xs text-slate-600">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Free
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#0284c7]" /> Assigned
+            </span>
+          </div>
+        </div>
+
+        {/* Registered Interns Quick Ribbon */}
+        <div className="px-5 sm:px-6 py-3 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+            Active Roster:
+          </span>
+          {interns.map((i) => (
+            <span
+              key={i.id}
+              title={`${i.name} — Skills: ${i.skills.join(', ') || 'None specified'}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs text-slate-700 shadow-2xs"
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: i.avatar_color }}
+              />
+              <span className="font-semibold text-slate-800">{i.name.split(' ')[0]}</span>
+              {i.skills[0] && <span className="text-slate-400 text-[11px]">· {i.skills[0]}</span>}
+            </span>
+          ))}
+        </div>
+
+        {/* Weekly Matrix Table */}
+        <div className="p-4 sm:p-5 overflow-x-auto">
+          <table className="w-full min-w-[660px] table-fixed border-separate border-spacing-1.5">
             <thead>
               <tr>
-                <th className="w-24 text-left text-xs font-semibold text-slate-400 pb-1">Time</th>
+                <th className="w-28 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400 pb-1.5 pl-1">
+                  Time Block
+                </th>
                 {meta.days.map((day) => (
-                  <th key={day} className="text-center text-xs font-semibold text-slate-700 pb-1">
+                  <th
+                    key={day}
+                    className="text-center text-xs font-bold text-[#0b274d] pb-1.5 bg-slate-50 rounded-lg py-1.5 border border-slate-200/60"
+                  >
                     {day.slice(0, 3)}
                   </th>
                 ))}
@@ -247,8 +375,8 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
                 const info = SHORT_SLOTS[slot.id] || { label: slot.label, time: slot.range };
                 return (
                   <tr key={slot.id}>
-                    <td className="align-middle pr-1">
-                      <div className="text-xs font-semibold text-slate-800">{info.label}</div>
+                    <td className="align-middle pr-2 pl-1">
+                      <div className="text-xs font-bold text-slate-800">{info.label}</div>
                       <div className="text-[11px] text-slate-400">{info.time}</div>
                     </td>
                     {meta.days.map((day) => {
@@ -256,22 +384,27 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
                       return (
                         <td
                           key={`${day}::${slot.id}`}
-                          className="align-top p-1.5 rounded-xl bg-slate-50/80 border border-slate-200/70 min-h-[64px]"
+                          className="align-top p-2 rounded-xl bg-slate-50/70 border border-slate-200/70 min-h-[70px]"
                         >
                           {list.length === 0 ? (
-                            <div className="text-center text-xs text-slate-300 py-3">—</div>
+                            <div className="text-center text-xs text-slate-300 py-3.5">—</div>
                           ) : (
                             <div className="flex flex-wrap gap-1">
                               {list.map(({ intern, isBooked }) => (
                                 <span
                                   key={intern.id}
                                   title={`${intern.name} (${intern.skills.join(', ') || 'No skills'})`}
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-medium truncate max-w-full ${
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold truncate max-w-full ${
                                     isBooked
-                                      ? 'bg-indigo-100 text-indigo-800'
-                                      : 'bg-emerald-100 text-emerald-800'
+                                      ? 'bg-sky-100 text-[#0369a1] border border-sky-200/80'
+                                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200/90'
                                   }`}
                                 >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      isBooked ? 'bg-[#0284c7]' : 'bg-emerald-500'
+                                    }`}
+                                  />
                                   {intern.name.split(' ')[0]}
                                 </span>
                               ))}
@@ -288,257 +421,298 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
         </div>
       </section>
 
-      {/* STEP 2: SIMPLE SECTION + TOPIC + DAY + TIME */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-5">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            2. Add Task Topic, Day &amp; Time
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Select a section, write the task topic, and choose the day and time yourself.
-          </p>
+      {/* STEP 02: SECTIONS & TASK SCHEDULING */}
+      <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start gap-3">
+          <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-[#0b274d] text-white text-[11px] font-bold tracking-wider uppercase shrink-0 mt-0.5">
+            Step 02
+          </span>
+          <div>
+            <h2 className="text-base font-bold text-[#0a1f3d]">
+              Section Requirements &amp; Task Topics
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Select a department section, write the task topic, and specify the day and time window.
+            </p>
+          </div>
         </div>
 
-        <form
-          onSubmit={handleAddTask}
-          className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            {/* Section Option */}
-            <div className="md:col-span-4">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Section</label>
-              <select
-                value={sectionChoice}
-                onChange={(e) => setSectionChoice(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-              >
-                {sections.map((s) => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.name}
-                  </option>
-                ))}
-                <option value="__new__">+ New Section...</option>
-              </select>
-            </div>
-
-            {sectionChoice === '__new__' && (
+        <div className="p-5 sm:p-6 space-y-5">
+          {/* Clean Institutional Inline Task Form */}
+          <form
+            onSubmit={handleAddTask}
+            className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3.5"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
               <div className="md:col-span-4">
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  New Section Name
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Section / Department
+                </label>
+                <select
+                  value={sectionChoice}
+                  onChange={(e) => setSectionChoice(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300/90 bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-600/20 focus:border-[#0284c7]"
+                >
+                  {sections.map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.name}
+                    </option>
+                  ))}
+                  <option value="__new__">+ Create New Section...</option>
+                </select>
+              </div>
+
+              {sectionChoice === '__new__' && (
+                <div className="md:col-span-4">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    New Section Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newSectionName}
+                    onChange={(e) => setNewSectionName(e.target.value)}
+                    placeholder="e.g., AI Lab, Frontend, QA"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-sky-400 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-600/20"
+                  />
+                </div>
+              )}
+
+              <div className={sectionChoice === '__new__' ? 'md:col-span-4' : 'md:col-span-8'}>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Task Topic
                 </label>
                 <input
                   type="text"
                   required
-                  value={newSectionName}
-                  onChange={(e) => setNewSectionName(e.target.value)}
-                  placeholder="e.g., Frontend, QA, Design"
-                  className="w-full px-3 py-2.5 rounded-xl border border-indigo-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  value={taskTopic}
+                  onChange={(e) => setTaskTopic(e.target.value)}
+                  placeholder="Write task topic (e.g., Build dashboard navbar, QA checkout flow)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300/90 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-600/20 focus:border-[#0284c7]"
                 />
               </div>
-            )}
-
-            {/* Task Topic */}
-            <div className={sectionChoice === '__new__' ? 'md:col-span-4' : 'md:col-span-8'}>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Task Topic</label>
-              <input
-                type="text"
-                required
-                value={taskTopic}
-                onChange={(e) => setTaskTopic(e.target.value)}
-                placeholder="Write task topic (e.g., Build login screen, QA checkout)"
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-            {/* Day */}
-            <div className="sm:col-span-3">
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Day</label>
-              <select
-                value={taskDay}
-                onChange={(e) => setTaskDay(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
-              >
-                <option value="Flexible">Any Day</option>
-                {meta.days.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
             </div>
 
-            {/* Time */}
-            <div className={taskSlot === 'custom' ? 'sm:col-span-3' : 'sm:col-span-4'}>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Time</label>
-              <select
-                value={taskSlot}
-                onChange={(e) => setTaskSlot(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
-              >
-                <option value="morning">Morning (9am – 12pm)</option>
-                <option value="afternoon">Afternoon (12pm – 3pm)</option>
-                <option value="late_afternoon">Evening (3pm – 6pm)</option>
-                <option value="flexible">Any Time</option>
-                <option value="custom">Custom Time...</option>
-              </select>
-            </div>
-
-            {/* Custom Time Picker */}
-            {taskSlot === 'custom' && (
-              <div className="sm:col-span-3 flex items-center gap-1.5">
-                <div className="flex-1">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">From</label>
-                  <input
-                    type="time"
-                    value={customStart}
-                    onChange={(e) => setCustomStart(e.target.value)}
-                    className="w-full px-2 py-2 rounded-xl border border-indigo-300 bg-white text-xs font-medium"
-                  />
-                </div>
-                <div className="flex-1">
-                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">To</label>
-                  <input
-                    type="time"
-                    value={customEnd}
-                    onChange={(e) => setCustomEnd(e.target.value)}
-                    className="w-full px-2 py-2 rounded-xl border border-indigo-300 bg-white text-xs font-medium"
-                  />
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Day</label>
+                <select
+                  value={taskDay}
+                  onChange={(e) => setTaskDay(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300/90 bg-white text-sm text-slate-800 focus:outline-none focus:border-[#0284c7]"
+                >
+                  <option value="Flexible">Any Day</option>
+                  {meta.days.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )}
 
-            {/* Interns Needed */}
-            <div className={taskSlot === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'}>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Interns</label>
-              <select
-                value={internsNeeded}
-                onChange={(e) => setInternsNeeded(Number(e.target.value))}
-                className="w-full px-2.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm"
-              >
-                {[1, 2, 3, 4].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div className={taskSlot === 'custom' ? 'sm:col-span-3' : 'sm:col-span-4'}>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Time</label>
+                <select
+                  value={taskSlot}
+                  onChange={(e) => setTaskSlot(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300/90 bg-white text-sm text-slate-800 focus:outline-none focus:border-[#0284c7]"
+                >
+                  <option value="morning">Morning (9am – 12pm)</option>
+                  <option value="afternoon">Afternoon (12pm – 3pm)</option>
+                  <option value="late_afternoon">Evening (3pm – 6pm)</option>
+                  <option value="flexible">Any Time</option>
+                  <option value="custom">Custom Time...</option>
+                </select>
+              </div>
 
-            {/* Submit */}
-            <div className={taskSlot === 'custom' ? 'sm:col-span-2' : 'sm:col-span-3'}>
-              <button
-                type="submit"
-                disabled={addingTask}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Add Task
-              </button>
-            </div>
-          </div>
-        </form>
-
-        {/* Compact Section + Task List */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {sections.map((sec) => {
-            const secTasks = tasks.filter((t) => t.section_id === sec.id);
-            return (
-              <div
-                key={sec.id}
-                className="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col"
-              >
-                <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: sec.color }}
+              {taskSlot === 'custom' && (
+                <div className="sm:col-span-3 flex items-center gap-1.5">
+                  <div className="flex-1">
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      From
+                    </label>
+                    <input
+                      type="time"
+                      value={customStart}
+                      onChange={(e) => setCustomStart(e.target.value)}
+                      className="w-full px-2 py-2.5 rounded-xl border border-sky-400 bg-white text-xs font-semibold text-slate-800"
                     />
-                    <span className="text-sm font-semibold text-slate-900 truncate">{sec.name}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteSection(sec)}
-                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                    title="Delete section"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex-1">
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      To
+                    </label>
+                    <input
+                      type="time"
+                      value={customEnd}
+                      onChange={(e) => setCustomEnd(e.target.value)}
+                      className="w-full px-2 py-2.5 rounded-xl border border-sky-400 bg-white text-xs font-semibold text-slate-800"
+                    />
+                  </div>
                 </div>
+              )}
 
-                <div className="p-3 space-y-2 flex-1">
-                  {secTasks.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic py-2 text-center">
-                      No tasks added yet
-                    </p>
-                  ) : (
-                    secTasks.map((t) => {
-                      const timeText = t.custom_time
-                        ? t.custom_time
-                        : t.slot === 'flexible'
-                        ? 'Any time'
-                        : `${SHORT_SLOTS[t.slot]?.label || t.slot} (${SHORT_SLOTS[t.slot]?.time || ''})`;
-                      return (
-                        <div
-                          key={t.id}
-                          className="p-2.5 rounded-lg bg-slate-50/70 border border-slate-100 flex items-start justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-800">{t.title}</div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
-                              {t.day} • {timeText} • Need {t.interns_needed}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTask(t.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
-                            title="Delete task"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
+              <div className={taskSlot === 'custom' ? 'sm:col-span-1' : 'sm:col-span-2'}>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Interns</label>
+                <select
+                  value={internsNeeded}
+                  onChange={(e) => setInternsNeeded(Number(e.target.value))}
+                  className="w-full px-2.5 py-2.5 rounded-xl border border-slate-300/90 bg-white text-sm text-slate-800"
+                >
+                  {[1, 2, 3, 4].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
               </div>
-            );
-          })}
+
+              <div className={taskSlot === 'custom' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                <button
+                  type="submit"
+                  disabled={addingTask}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#0b274d] to-[#0284c7] hover:from-[#0a1f3d] hover:to-[#0369a1] text-white text-sm font-semibold shadow-xs transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Task
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* Section Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {sections.map((sec) => {
+              const secTasks = tasks.filter((t) => t.section_id === sec.id);
+              return (
+                <div
+                  key={sec.id}
+                  className="rounded-xl border border-slate-200/90 bg-white overflow-hidden flex flex-col shadow-2xs"
+                >
+                  <div
+                    className="h-1 w-full"
+                    style={{ backgroundColor: sec.color }}
+                  />
+                  <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: sec.color }}
+                      />
+                      <span className="text-sm font-bold text-[#0a1f3d] truncate">{sec.name}</span>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-500">
+                        {secTasks.length}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSection(sec)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                      title="Delete section"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="p-3 space-y-2 flex-1">
+                    {secTasks.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic py-4 text-center">
+                        No tasks scheduled in this section yet
+                      </p>
+                    ) : (
+                      secTasks.map((t) => {
+                        const timeText = t.custom_time
+                          ? t.custom_time
+                          : t.slot === 'flexible'
+                          ? 'Any time'
+                          : `${SHORT_SLOTS[t.slot]?.label || t.slot} (${SHORT_SLOTS[t.slot]?.time || ''})`;
+                        const assignedCount = (assignmentsByTask.get(t.id) || []).length;
+                        const covered = assignedCount >= (t.interns_needed || 1);
+
+                        return (
+                          <div
+                            key={t.id}
+                            className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/60 hover:border-slate-300/80 transition flex items-start justify-between gap-2"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="text-xs font-bold text-slate-800 leading-snug">
+                                {t.title}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                <span className="inline-flex items-center gap-1 bg-white px-2 py-0.5 rounded-md border border-slate-200/80 font-medium text-slate-600">
+                                  <Calendar className="w-3 h-3 text-[#0284c7]" />
+                                  {t.day}
+                                </span>
+                                <span className="inline-flex items-center gap-1 bg-white px-2 py-0.5 rounded-md border border-slate-200/80 font-medium text-slate-600">
+                                  <Clock className="w-3 h-3 text-[#0284c7]" />
+                                  {timeText}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-md font-semibold ${
+                                    covered
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-amber-50 text-amber-700'
+                                  }`}
+                                >
+                                  {assignedCount}/{t.interns_needed} intern
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTask(t.id)}
+                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition cursor-pointer"
+                              title="Delete task"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* STEP 3: AI AUTO-ASSIGN */}
-      <section className="bg-white rounded-2xl border border-indigo-200/80 shadow-xs overflow-hidden">
-        <div className="p-5 sm:p-6 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              <Sparkles className="w-5 h-5" />
-              3. AI Auto-Assign Tasks
+      {/* STEP 03: AI AUTO-ASSIGNMENT CONSOLE */}
+      <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+        <div className="p-5 sm:p-6 bg-gradient-to-r from-[#071a34] via-[#0b274d] to-[#0284c7] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold uppercase tracking-wider text-sky-200">
+              <Sparkles className="w-3 h-3" />
+              Step 03 • Automated Allocation
+            </div>
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight">
+              AI Auto-Assignment Console
             </h2>
-            <p className="text-xs sm:text-sm text-indigo-100 mt-0.5">
-              Click once — AI matches available interns to your tasks automatically.
+            <p className="text-xs sm:text-sm text-sky-100/90">
+              Matches available interns to open tasks based on schedule, skills, and balanced workload.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={handleRunAI}
               disabled={runningAI}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 font-bold text-sm shadow-sm transition cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-sky-50 text-[#0b274d] font-bold text-sm shadow-md transition cursor-pointer disabled:opacity-60"
             >
               {runningAI ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
+                <RefreshCw className="w-4 h-4 animate-spin text-[#0284c7]" />
               ) : (
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-4 h-4 text-[#0284c7]" />
               )}
-              {runningAI ? 'Assigning...' : 'Auto-Assign with AI'}
+              {runningAI ? 'Allocating...' : 'Auto-Assign with AI'}
             </button>
             {assignments.length > 0 && (
               <button
                 type="button"
                 onClick={handleClearAssignments}
-                className="px-3.5 py-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition cursor-pointer"
+                className="px-3.5 py-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold transition cursor-pointer"
               >
                 Clear
               </button>
@@ -548,10 +722,10 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
 
         <div className="p-5 sm:p-6 space-y-4">
           {unfilledAlerts.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
-              <div className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
+              <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 text-amber-600" />
-                Some tasks still need an available intern:
+                Action Needed — Unfilled Task Slots
               </div>
               {unfilledAlerts.map((u, idx) => (
                 <div key={idx} className="text-xs text-amber-800">
@@ -562,22 +736,25 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
           )}
 
           {assignments.length === 0 ? (
-            <div className="text-center py-8 text-slate-500">
-              <p className="text-sm font-medium text-slate-700">
-                Ready to assign {stats.totalSlotsNeeded} intern slot(s) across {tasks.length} tasks
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 py-10 px-4 text-center">
+              <Sparkles className="w-8 h-8 text-sky-400 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-slate-800">
+                Ready to allocate {stats.totalSlotsNeeded} intern slot(s) across {tasks.length} tasks
               </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Click &ldquo;Auto-Assign with AI&rdquo; above and assignments will appear here instantly.
+              <p className="text-xs text-slate-500 mt-1">
+                Click &ldquo;Auto-Assign with AI&rdquo; above to generate the conflict-free schedule.
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs text-slate-500 pb-1">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-slate-100 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700">
                   <CheckCircle2 className="w-4 h-4" />
                   {stats.totalAssignedSlots} of {stats.totalSlotsNeeded} slots assigned ({stats.coveragePercent}%)
                 </span>
-                <span>Swap any intern manually if needed</span>
+                <span className="text-slate-400">
+                  Use any dropdown to manually override an assignment
+                </span>
               </div>
 
               {tasks.map((task) => {
@@ -594,23 +771,29 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
                   return (
                     <div
                       key={a.id}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                      className="p-4 rounded-xl border border-slate-200/90 bg-slate-50/50 hover:bg-white hover:border-sky-200 transition flex flex-col md:flex-row md:items-center justify-between gap-3.5"
                     >
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           {sec && (
                             <span
-                              className="text-[11px] font-semibold px-2 py-0.5 rounded-md text-white"
+                              className="text-[11px] font-bold px-2.5 py-0.5 rounded-md text-white"
                               style={{ backgroundColor: sec.color }}
                             >
                               {sec.name}
                             </span>
                           )}
-                          <span className="text-sm font-semibold text-slate-900">{task.title}</span>
+                          <span className="text-sm font-bold text-[#0a1f3d]">{task.title}</span>
                         </div>
-                        <div className="text-xs text-slate-500">
-                          {a.assigned_day} • {displayTime} —{' '}
-                          <span className="text-slate-600">{a.ai_reason}</span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
+                            <Clock className="w-3 h-3 text-[#0284c7]" />
+                            {a.assigned_day} · {displayTime}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-slate-500">
+                            <Sparkles className="w-3 h-3 text-[#0284c7] shrink-0" />
+                            {a.ai_reason}
+                          </span>
                         </div>
                       </div>
 
@@ -618,8 +801,8 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
                         <select
                           value={a.intern_id}
                           onChange={(e) => handleQuickSwap(a, e.target.value)}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500"
-                          title="Change assigned intern"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300/90 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#0284c7]"
+                          title="Reassign to another intern"
                         >
                           {interns.map((i) => (
                             <option key={i.id} value={i.id}>
@@ -627,8 +810,8 @@ export default function SimpleLeadView({ state, meta, onStateChange, notify }) {
                             </option>
                           ))}
                         </select>
-                        <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold">
-                          {a.match_score}%
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                          {a.match_score}% match
                         </span>
                         <button
                           type="button"
