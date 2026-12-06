@@ -108,11 +108,11 @@ export default function AuthPage({ onAuthSuccess }) {
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
         {/* Brand */}
-        <div className="text-center space-y-2.5">
+        <div className="text-center space-y-3">
           <img
             src={caipsdLogo}
             alt="CAIPSD — Centre of AI & Professional Skills Development"
-            className="h-24 sm:h-28 w-auto mx-auto object-contain select-none"
+            className="h-16 sm:h-20 w-auto max-w-full mx-auto object-contain select-none"
           />
           <div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
