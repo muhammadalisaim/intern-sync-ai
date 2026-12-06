@@ -7,11 +7,11 @@ import {
   Lock,
   Mail,
   ShieldCheck,
-  Sparkles,
   User,
   UserPlus,
 } from 'lucide-react';
 import { api, setStoredToken } from '../api';
+import caipsdLogo from '../assets/caipsd-logo.png';
 
 const QUICK_SKILLS = [
   'React',
@@ -108,16 +108,20 @@ export default function AuthPage({ onAuthSuccess }) {
     <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
         {/* Brand */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md mx-auto">
-            <Sparkles className="w-6 h-6" />
+        <div className="text-center space-y-2.5">
+          <img
+            src={caipsdLogo}
+            alt="CAIPSD — Centre of AI & Professional Skills Development"
+            className="h-24 sm:h-28 w-auto mx-auto object-contain select-none"
+          />
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              InternSync <span className="text-indigo-600">AI</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Intern Availability &amp; Automatic AI Task Assignment
+            </p>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            InternSync <span className="text-indigo-600">AI</span>
-          </h1>
-          <p className="text-sm text-slate-500">
-            Intern Availability &amp; Automatic AI Task Assignment
-          </p>
         </div>
 
         {/* Main Card */}

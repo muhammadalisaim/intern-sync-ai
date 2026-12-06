@@ -5,7 +5,7 @@
   "description": "Intern availability tracking and AI-powered task assignment platform (Python FastAPI + React)",
   "scripts": {
     "dev": "concurrently -n API,WEB -c cyan,green \"python3 -m uvicorn main:app --app-dir server --host 127.0.0.1 --port 4000 --reload\" \"npm --prefix client run dev\"",
-    "build": "npm --prefix client run build && cp client/dist/index.html ./index.html && rm -rf ./assets && cp -r client/dist/assets ./assets",
+    "build": "npm --prefix client run build && cp client/dist/index.html ./index.html && cp client/dist/caipsd-icon.png ./caipsd-icon.png && rm -rf ./assets && cp -r client/dist/assets ./assets",
     "start": "python3 -m uvicorn main:app --app-dir server --host 127.0.0.1 --port 4000"
   },
   "devDependencies": {

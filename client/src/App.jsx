@@ -4,11 +4,11 @@ import {
   LogOut,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   User,
   XCircle,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from './api';
+import caipsdIcon from './assets/caipsd-icon.png';
 import AuthPage from './components/AuthPage';
 import SimpleInternView from './components/SimpleInternView';
 import SimpleLeadView from './components/SimpleLeadView';
@@ -141,12 +141,19 @@ export default function App() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-xs">
-              <Sparkles className="w-4 h-4" />
+            <img
+              src={caipsdIcon}
+              alt="CAIPSD"
+              className="h-9 w-auto object-contain select-none"
+            />
+            <div className="leading-tight">
+              <div className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+                CAIPSD <span className="text-indigo-600">InternSync AI</span>
+              </div>
+              <div className="text-[10px] font-medium text-slate-400 hidden sm:block">
+                Centre of AI &amp; Professional Skills Development
+              </div>
             </div>
-            <span className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-              InternSync <span className="text-indigo-600">AI</span>
-            </span>
           </div>
 
           {/* Logged-in Role Badge + Actions */}
